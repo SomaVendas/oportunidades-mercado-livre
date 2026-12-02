@@ -3,3 +3,6 @@ __pycache__/
 *.db
 .venv/
 .env
+ml_tokens.json
+ml_pkce.json
+painel.json

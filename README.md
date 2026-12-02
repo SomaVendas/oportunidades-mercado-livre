@@ -61,37 +61,70 @@ Score (0–100) = 40% demanda + 30% pouca concorrência + 30% margem (+5 se est�
 
 ## Arquitetura
 
+Tudo é código próprio: nenhuma ferramenta paga de terceiros no caminho. Fora a API do ML, a única
+dependência externa é a API da Anthropic para a IA (precisa de `ANTHROPIC_API_KEY`).
+
 ```
-app.py              Interface Streamlit (3 abas, parâmetros na barra lateral)
-mlopp/fees.py       Tabela de taxas do ML (comissão, tarifa fixa, frete) – editável
-mlopp/pricing.py    Conta reversa, preço mínimo, margem de contribuição
-mlopp/scoring.py    Modelo de demanda, fatia de mercado, projeção, score
-mlopp/ml_api.py     Cliente da API oficial (OAuth, cache, backoff em 429)
-mlopp/analysis.py   Análise de planilha e varredura de categorias
-mlopp/storage.py    Snapshots SQLite para medir vendas/dia
-mlopp/tax.py        Alíquota efetiva do Simples Nacional (RBT12)
-tests/              pytest (12 testes)
+app.py                Interface Streamlit (3 abas, parâmetros na barra lateral)
+mlopp/fees.py         Tabela de taxas do ML (comissão, tarifa fixa, frete), editável
+mlopp/pricing.py      Conta reversa, preço mínimo, margem de contribuição
+mlopp/scoring.py      Modelo de demanda, fatia de mercado, projeção, score
+mlopp/analysis.py     Análise de planilha e varredura de categorias
+mlopp/storage.py      Snapshots SQLite para medir vendas/dia
+mlopp/tax.py          Alíquota efetiva do Simples Nacional (RBT12)
+
+mlopp/scraper.py      Varredura do site público (sem app, sem login): busca, preços, "+N vendidos"
+mlopp/ml_api.py       Cliente da API oficial: OAuth (com PKCE), refresh, preço, estoque, pedidos,
+                      perguntas, pós-venda, catálogo (price_to_win)
+mlopp/tokens.py       Guarda os tokens (ml_tokens.json, fora do git) e salva o refresh novo a cada renovação
+mlopp/ai.py           IA (Claude) para responder perguntas, pós-venda e escrever anúncios
+mlopp/atendimento.py  Recebe as notificações, chama a IA, fila de aprovação, registra vendas e catálogo
+mlopp/painel.py       Leva preço e estoque do painel para o ML (simula antes de aplicar)
+mlopp/server.py       Servidor: /callback (login), /notifications (webhook), /fila (aprovar respostas)
+mlopp/cli.py          Comandos: python -m mlopp.cli --help
+tests/                pytest, com respostas no formato da documentação oficial do ML
 ```
 
-Próximo passo natural: agendar `scan_category` diariamente (cron/GitHub Actions) para acumular
-histórico, e trocar SQLite por Postgres se for hospedar.
+## Funciona hoje, sem o app do ML
 
-## Conectar a API do Mercado Livre
+* Painel (Radar, Fora do ML, Fornecedores, Cadastro e preço, Gestão, Calculadoras).
+* Varredura do site público: `python -m mlopp.cli varrer "robo piscina" "aspirador portatil"`.
+  Usa só as páginas que qualquer visitante vê, sem login da sua conta. O ML muda o HTML com
+  frequência e às vezes bloqueia robôs; nesses casos o comando avisa (`Bloqueado`) em vez de inventar.
+  Raspagem não é permitida pelos termos do ML: use com intervalos longos e poucos termos.
+* Geração de título e descrição com IA: `python -m mlopp.cli gerar-anuncio "robô"`.
 
-1. Entre em https://developers.mercadolivre.com.br → *Minhas aplicações* → *Criar aplicação*.
-2. Redirect URI: ex. `https://localhost/callback`. Escopos: leitura.
-3. Abra `https://auth.mercadolivre.com.br/authorization?response_type=code&client_id=SEU_ID&redirect_uri=SUA_URI`, autorize e copie o `code` da URL.
-4. Troque pelo token:
+## Ligar o app do Mercado Livre (quando quiser)
+
+1. Em https://developers.mercadolivre.com.br, *Minhas aplicações* → *Criar aplicação*.
+   * **Redirect URI**: `https://SEU_DOMINIO/callback` (precisa ser HTTPS público).
+   * **Escopos**: leitura e escrita, `offline_access`.
+   * **Tópicos de notificação**: `questions`, `messages`, `orders_v2`, `items`, `items_prices`,
+     `catalog_item_competition_status`.
+   * **URL de notificações**: `https://SEU_DOMINIO/notifications`.
+   * PKCE é opcional; se ativar, use `auth-url --pkce`.
+2. Variáveis de ambiente no servidor:
    ```bash
-   curl -X POST https://api.mercadolibre.com/oauth/token \
-     -d grant_type=authorization_code -d client_id=SEU_ID -d client_secret=SEU_SECRET \
-     -d code=CODE -d redirect_uri=SUA_URI
+   export ML_CLIENT_ID=... ML_CLIENT_SECRET=... ML_REDIRECT_URI=https://SEU_DOMINIO/callback
+   export ANTHROPIC_API_KEY=...
    ```
-5. Cole o `access_token` na barra lateral (ou `export ML_ACCESS_TOKEN=...`). Ele vale 6h; o `refresh_token` renova (`MLClient.refresh`).
+3. Suba o servidor (atrás de HTTPS): `python -m mlopp.cli serve --port 8080`.
+4. Gere o link de login e abra no navegador logado na sua conta de vendedor:
+   `python -m mlopp.cli auth-url`. O ML volta em `/callback`, que salva os tokens em `ml_tokens.json`.
+5. No painel, preencha o ID do anúncio (MLB...) de cada SKU, clique em *Exportar para o app* e salve como
+   `painel.json` ao lado do servidor. Depois:
+   * `python -m mlopp.cli sync-painel` mostra o que mudaria; `--aplicar` envia preço e estoque.
+   * Perguntas e mensagens chegam por notificação; a IA escreve e a resposta espera em `/fila`
+     para você aprovar. Com `--auto`, só vão direto as de confiança alta.
+   * Sem webhook (ou para recuperar falhas): `python -m mlopp.cli varrer-perguntas`.
 
-### Por que não "raspar" o site
+### Regras da documentação oficial seguidas no código (verificadas em nov/2026)
 
-* A busca pública `/sites/MLB/search` responde **403 para apps de terceiros desde 2025**, por isso o MVP usa
-  mais vendidos (`/highlights`), tendências (`/trends`), catálogo (`/products/search`, `/products/{id}/items`) e
-  taxas (`/listing_prices`).
-* Scraping do site viola os termos de uso do ML e quebra com frequência; a API oficial é estável e auditável.
+* `access_token` vale 6 h e o `refresh_token` é de uso único: cada renovação devolve um novo, que é salvo na hora.
+* Preço: `PUT /items/{id}` com `price` **sozinho** no corpo. Junto com outros campos o ML devolve 200 e ignora
+  o preço (com `warnings`); o código trata isso como erro. Preço vigente lido em `/items/{id}/sale_price`.
+* Perguntas: `POST /answers` com até 2000 caracteres.
+* Pós-venda: destino é o agente do ML (`3037675074`), máximo de 350 caracteres, o vendedor não inicia
+  conversa, e se `conversation_status.path` indicar `/conversations/{tipo}` o envio vai para essa rota.
+* Notificações: o servidor responde 200 na hora e processa depois; duplicadas são ignoradas pelo `_id`.
+* A busca `/sites/MLB/search` responde 403 para apps de terceiros, por isso a pesquisa de mercado usa a varredura.
