@@ -77,7 +77,7 @@ def cmd_varrer(args):
 def cmd_buscar(args):
     from .oportunidades import Criterios, buscar
     from .scraper import Varredor
-    crit = Criterios(ticket_min=args.ticket_min, ticket_max=args.ticket_max, ganho_min=args.ganho_min,
+    crit = Criterios(ticket_min=args.ticket_min, ticket_max=args.ticket_max, margem_min=args.margem_min,
                      concorrencia_max=args.concorrencia, origem=args.origem, limite=args.limite)
     res = buscar(Varredor(intervalo=args.intervalo), crit, args.categoria, args.termo,
                  log=lambda t: print(t, file=sys.stderr))
@@ -123,7 +123,7 @@ def main(argv=None):
     b.add_argument("--termo", action="append", help="produto ou palavra-chave; pode repetir")
     b.add_argument("--ticket-min", type=float, default=150)
     b.add_argument("--ticket-max", type=float, default=3000)
-    b.add_argument("--ganho-min", type=float, default=40)
+    b.add_argument("--margem-min", type=float, default=15, help="ganho mínimo por venda em %% do preço")
     b.add_argument("--concorrencia", choices=["Baixa", "Média", "Alta"], default="Média")
     b.add_argument("--origem", choices=["", "imp", "nac"], default="")
     b.add_argument("--limite", type=int, default=15)

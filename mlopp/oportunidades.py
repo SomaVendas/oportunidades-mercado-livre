@@ -31,7 +31,7 @@ CATEGORIAS = {
 class Criterios:
     ticket_min: float = 150
     ticket_max: float = 3000
-    ganho_min: float = 40
+    margem_min: float = 15           # ganho mínimo por venda, em % do preço
     concorrencia_max: str = "Média"   # Baixa, Média ou Alta
     origem: str = ""                   # "imp", "nac" ou "" (ambos)
     limite: int = 15
@@ -73,14 +73,15 @@ def avaliar(a: Anuncio, total: int | None, menor: float | None, crit: Criterios,
     origem = "imp" if a.internacional else "nac"
     if crit.origem and crit.origem != origem:
         return None
-    p = params or CostParams(target_margin=0)
-    pague_ate = max_purchase_cost(preco, p).max_purchase_cost - crit.ganho_min
+    p = params or CostParams()
+    p.target_margin = crit.margem_min / 100
+    pague_ate = max_purchase_cost(preco, p).max_purchase_cost
     if pague_ate <= 0:
         return None
     return {"nome": a.titulo, "categoria": categoria, "link": a.link, "preco": round(preco, 2),
             "origem": origem, "custo": None, "moeda": "USD" if origem == "imp" else "BRL",
             "vendidos": a.vendidos, "vm": None, "anuncios": total, "concorrencia": conc, "riscos": [],
-            "obs": f"Pague até R$ {pague_ate:.2f} por unidade para ganhar R$ {crit.ganho_min:.0f} por venda. "
+            "obs": f"Pague até R$ {pague_ate:.2f} por unidade para ganhar {crit.margem_min:.0f}% do preço por venda. "
                    "Volume: vendidos do líder; meça vendas/mês com o histórico diário.",
             "pague_ate": round(pague_ate, 2)}
 

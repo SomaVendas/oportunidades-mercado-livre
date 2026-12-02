@@ -298,7 +298,7 @@ def test_buscar_oportunidades_por_categoria():
             self.urls.append(termo)
             return scraper.parse_lista(LISTA.replace("1.234 resultados", "350 resultados"), termo)
     v = FakeVarredor()
-    res = buscar(v, Criterios(ticket_min=500, ganho_min=40), ["piscina"] if False else ["Ferramentas"], log=lambda t: None)
+    res = buscar(v, Criterios(ticket_min=500, margem_min=15), ["piscina"] if False else ["Ferramentas"], log=lambda t: None)
     assert v.urls[0] == "https://www.mercadolivre.com.br/mais-vendidos/MLB263532"
     assert res and all(r["concorrencia"] == "Baixa" for r in res)
     r = res[0]
