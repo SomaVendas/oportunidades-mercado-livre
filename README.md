@@ -73,6 +73,7 @@ mlopp/analysis.py     Análise de planilha e varredura de categorias
 mlopp/storage.py      Snapshots SQLite para medir vendas/dia
 mlopp/tax.py          Alíquota efetiva do Simples Nacional (RBT12)
 
+mlopp/oportunidades.py Etapa 1: busca de oportunidades por categoria ou termo
 mlopp/scraper.py      Varredura do site público (sem app, sem login): busca, preços, "+N vendidos"
 mlopp/ml_api.py       Cliente da API oficial: OAuth (com PKCE), refresh, preço, estoque, pedidos,
                       perguntas, pós-venda, catálogo (price_to_win)
@@ -84,6 +85,18 @@ mlopp/server.py       Servidor: /callback (login), /notifications (webhook), /fi
 mlopp/cli.py          Comandos: python -m mlopp.cli --help
 tests/                pytest, com respostas no formato da documentação oficial do ML
 ```
+
+## O fluxo
+
+1. **Buscar**: no painel, "Rodar busca" (com ou sem segmento, categoria ou palavra-chave). Sem filtro,
+   percorre as categorias principais seguindo os critérios (ticket, concorrência, ganho mínimo, origem).
+   No app próprio, a mesma etapa: `python -m mlopp.cli buscar [--categoria ferramentas] [--termo "robo piscina"] --saida busca.json`,
+   e o JSON é importado no painel.
+2. **Selecionar**: marque os produtos e leve para fornecedores.
+3. **Fornecedor e compra**: para cada produto, Y (abaixo do menor concorrente), "pague até", melhor cotação X,
+   venda semanal Z, lote-teste e lote completo; "Buscar fornecedores" traz cotações para conferir.
+4. **Cadastrar e precificar**: título e descrição com IA, ID do anúncio, preço Y.
+5. **Gerenciar vendas**: gatilhos, resultado, estoque e a ponte com o app do ML.
 
 ## Funciona hoje, sem o app do ML
 

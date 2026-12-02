@@ -74,6 +74,21 @@ def cmd_varrer(args):
                           "mais_baratos": [asdict(a) for a in top]}, ensure_ascii=False, indent=1))
 
 
+def cmd_buscar(args):
+    from .oportunidades import Criterios, buscar
+    from .scraper import Varredor
+    crit = Criterios(ticket_min=args.ticket_min, ticket_max=args.ticket_max, ganho_min=args.ganho_min,
+                     concorrencia_max=args.concorrencia, origem=args.origem, limite=args.limite)
+    res = buscar(Varredor(intervalo=args.intervalo), crit, args.categoria, args.termo,
+                 log=lambda t: print(t, file=sys.stderr))
+    txt = json.dumps({"produtos": res}, ensure_ascii=False, indent=1)
+    if args.saida:
+        Path(args.saida).write_text(txt, encoding="utf-8")
+        print(f"{len(res)} produtos salvos em {args.saida}. Cole o conteúdo no painel, etapa 1.", file=sys.stderr)
+    else:
+        print(txt)
+
+
 def cmd_gerar_anuncio(args):
     from .ai import Atendente
     from .painel import carregar
@@ -103,6 +118,18 @@ def main(argv=None):
     v = sub.add_parser("varrer", help="varredura do site público (sem app)")
     v.add_argument("termos", nargs="+")
     v.set_defaults(f=cmd_varrer)
+    b = sub.add_parser("buscar", help="etapa 1: oportunidades (sem filtro = todas as categorias)")
+    b.add_argument("--categoria", action="append", help="nome ou ID MLB; pode repetir")
+    b.add_argument("--termo", action="append", help="produto ou palavra-chave; pode repetir")
+    b.add_argument("--ticket-min", type=float, default=150)
+    b.add_argument("--ticket-max", type=float, default=3000)
+    b.add_argument("--ganho-min", type=float, default=40)
+    b.add_argument("--concorrencia", choices=["Baixa", "Média", "Alta"], default="Média")
+    b.add_argument("--origem", choices=["", "imp", "nac"], default="")
+    b.add_argument("--limite", type=int, default=15)
+    b.add_argument("--intervalo", type=float, default=4.0, help="segundos entre páginas")
+    b.add_argument("--saida", help="arquivo JSON de saída")
+    b.set_defaults(f=cmd_buscar)
     g = sub.add_parser("gerar-anuncio", help="título e descrição com IA")
     g.add_argument("nome")
     g.add_argument("--reclamacoes")

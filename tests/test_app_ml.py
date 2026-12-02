@@ -280,3 +280,34 @@ def test_server_notifications_and_queue(tmp_path):
     page = urllib.request.urlopen(base + "/fila").read().decode()
     assert "Vem com carregador?" in page
     srv.shutdown()
+
+
+# ---------- Etapa 1 no app: busca de oportunidades ----------
+def test_buscar_oportunidades_por_categoria():
+    from mlopp.oportunidades import Criterios, buscar, categorias_alvo
+
+    class FakeVarredor:
+        def __init__(self):
+            self.urls = []
+
+        def _get(self, url):
+            self.urls.append(url)
+            return LISTA
+
+        def buscar(self, termo):
+            self.urls.append(termo)
+            return scraper.parse_lista(LISTA.replace("1.234 resultados", "350 resultados"), termo)
+    v = FakeVarredor()
+    res = buscar(v, Criterios(ticket_min=500, ganho_min=40), ["piscina"] if False else ["Ferramentas"], log=lambda t: None)
+    assert v.urls[0] == "https://www.mercadolivre.com.br/mais-vendidos/MLB263532"
+    assert res and all(r["concorrencia"] == "Baixa" for r in res)
+    r = res[0]
+    assert r["preco"] == 1599 and r["pague_ate"] > 0 and r["link"].startswith("https://lista.mercadolivre.com.br/")
+    assert len(categorias_alvo(None)) >= 15
+
+
+def test_criterio_rejeita_concorrencia_alta():
+    from mlopp.oportunidades import Criterios, avaliar
+    a = scraper.Anuncio("Produto", 900.0, "https://x")
+    assert avaliar(a, 5000, 900.0, Criterios()) is None
+    assert avaliar(a, 300, 900.0, Criterios())["concorrencia"] == "Baixa"
