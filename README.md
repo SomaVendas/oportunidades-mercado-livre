@@ -73,6 +73,7 @@ mlopp/analysis.py     Análise de planilha e varredura de categorias
 mlopp/storage.py      Snapshots SQLite para medir vendas/dia
 mlopp/tax.py          Alíquota efetiva do Simples Nacional (RBT12)
 
+mlopp/maisvendidos.py Etapa 1 completa: árvore de mais vendidos de todas as categorias
 mlopp/oportunidades.py Etapa 1: busca de oportunidades por categoria ou termo
 mlopp/scraper.py      Varredura do site público (sem app, sem login): busca, preços, "+N vendidos"
 mlopp/ml_api.py       Cliente da API oficial: OAuth (com PKCE), refresh, preço, estoque, pedidos,
@@ -92,6 +93,10 @@ tests/                pytest, com respostas no formato da documentação oficial
    percorre as categorias principais seguindo os critérios (ticket, concorrência, ganho mínimo, origem).
    No app próprio, a mesma etapa: `python -m mlopp.cli buscar [--categoria ferramentas] [--termo "robo piscina"] --saida busca.json`,
    e o JSON é importado no painel.
+   Para cobrir o site inteiro: `python -m mlopp.cli varrer-tudo --max-paginas 1500 --saida busca.json`
+   percorre a árvore de "mais vendidos" (top 20 de cada categoria e subcategoria), filtra pela faixa de
+   preço e ordena pela receita acumulada (vendidos × preço). Roda no seu computador, sem limite de terceiros;
+   com 3 s entre páginas, 1.500 páginas levam cerca de 75 minutos.
 2. **Selecionar**: marque os produtos e leve para fornecedores.
 3. **Fornecedor e compra**: para cada produto, Y (abaixo do menor concorrente), "pague até", melhor cotação X,
    venda semanal Z, lote-teste e lote completo; "Buscar fornecedores" traz cotações para conferir.

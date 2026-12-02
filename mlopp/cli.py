@@ -89,6 +89,27 @@ def cmd_buscar(args):
         print(txt)
 
 
+def cmd_varrer_tudo(args):
+    from .maisvendidos import RAIZES, candidatos, html_para_texto, varrer
+    from .scraper import Varredor
+    v = Varredor(intervalo=args.intervalo)
+    raizes = RAIZES
+    if args.categoria:
+        f = [c.lower() for c in args.categoria]
+        raizes = {n: i for n, i in RAIZES.items() if any(x in n.lower() or x == i.lower() for x in f)} or \
+                 {c: c.upper() for c in args.categoria if c.upper().startswith("MLB")}
+    r = varrer(lambda u: html_para_texto(v._get(u)), raizes, args.max_paginas, log=lambda t: print(t, file=sys.stderr))
+    prods = candidatos(r["produtos"], args.ticket_min, args.ticket_max, args.termo or "", args.limite)
+    st = r["estatisticas"]
+    print(f"{st['lidas']} páginas lidas, {st['falhas']} falhas ({st['bloqueios']} bloqueios), "
+          f"{st['produtos']} produtos vistos, {len(prods)} candidatos, {st['na_fila']} categorias ainda na fila.", file=sys.stderr)
+    txt = json.dumps({"estatisticas": st, "produtos": prods}, ensure_ascii=False, indent=1)
+    if args.saida:
+        Path(args.saida).write_text(txt, encoding="utf-8")
+    else:
+        print(txt)
+
+
 def cmd_gerar_anuncio(args):
     from .ai import Atendente
     from .painel import carregar
@@ -130,6 +151,16 @@ def main(argv=None):
     b.add_argument("--intervalo", type=float, default=4.0, help="segundos entre páginas")
     b.add_argument("--saida", help="arquivo JSON de saída")
     b.set_defaults(f=cmd_buscar)
+    t = sub.add_parser("varrer-tudo", help="etapa 1 completa: árvore de mais vendidos de todas as categorias")
+    t.add_argument("--categoria", action="append", help="nome da categoria principal ou ID MLB; pode repetir")
+    t.add_argument("--termo", help="filtra os títulos por palavra")
+    t.add_argument("--ticket-min", type=float, default=150)
+    t.add_argument("--ticket-max", type=float, default=3000)
+    t.add_argument("--max-paginas", type=int, default=1000)
+    t.add_argument("--limite", type=int, default=40)
+    t.add_argument("--intervalo", type=float, default=3.0, help="segundos entre páginas")
+    t.add_argument("--saida", help="arquivo JSON de saída")
+    t.set_defaults(f=cmd_varrer_tudo)
     g = sub.add_parser("gerar-anuncio", help="título e descrição com IA")
     g.add_argument("nome")
     g.add_argument("--reclamacoes")

@@ -311,3 +311,34 @@ def test_criterio_rejeita_concorrencia_alta():
     a = scraper.Anuncio("Produto", 900.0, "https://x")
     assert avaliar(a, 5000, 900.0, Criterios()) is None
     assert avaliar(a, 300, 900.0, Criterios())["concorrencia"] == "Baixa"
+
+
+# ---------- Varredura completa dos mais vendidos ----------
+FIX = __import__("pathlib").Path(__file__).parent / "fixtures" / "mv_MLB2227.md"
+
+
+def test_parse_pagina_real():
+    from mlopp.maisvendidos import parse_pagina
+    d = parse_pagina(FIX.read_text(encoding="utf-8"))
+    assert d["nome"] == "Ferramentas para Veículos" and d["path"][-1] == "Ferramentas para Veículos"
+    assert len(d["subs"]) == 14 and len(d["itens"]) == 20
+    it = d["itens"][0]
+    assert it["rank"] == 1 and it["preco"] == 39.9 and it["vendidos"] == 50000 and it["pid"] == "MLB62564330"
+
+
+def test_html_para_texto_e_varredura():
+    from mlopp.maisvendidos import candidatos, html_para_texto, parse_pagina, varrer
+    html = """<nav><a href="https://www.mercadolivre.com.br/mais-vendidos/MLB1">Raiz</a></nav><h2>Mais vendidos em Raiz</h2>
+    <ul><li><a href="https://www.mercadolivre.com.br/mais-vendidos/MLB2">Sub</a></li></ul>
+    <ol><li><span>1º MAIS VENDIDO</span><a href="https://www.mercadolivre.com.br/robo/p/MLB999">Robô Piscina</a>
+    <span>MARCA X</span><span>4.8 | +1000 vendidos</span><s>R$ 2.499</s><span>R$</span><span>1.999</span><span>,</span><span>90</span></li></ol>"""
+    d = parse_pagina(html_para_texto(html))
+    assert d["subs"] == [("Sub", "MLB2")] and d["itens"][0]["preco"] == 1999.9 and d["itens"][0]["vendidos"] == 1000
+    pages = {"https://www.mercadolivre.com.br/mais-vendidos/MLB1": html_para_texto(html),
+             "https://www.mercadolivre.com.br/mais-vendidos/MLB2": FIX.read_text(encoding="utf-8")}
+    r = varrer(pages.__getitem__, {"Raiz": "MLB1"}, 100, log=lambda t: None)
+    assert r["estatisticas"]["lidas"] == 2 and r["estatisticas"]["falhas"] == 14  # subcategorias sem página no teste
+    c = candidatos(r["produtos"], 100, 3000)
+    robo = next(x for x in c if x["nome"] == "Robô Piscina")
+    assert robo["ranking"].startswith("1º mais vendido")
+    assert all(a["vendidos"] * a["preco"] >= b["vendidos"] * b["preco"] for a, b in zip(c, c[1:]))
